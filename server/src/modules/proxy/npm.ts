@@ -5,6 +5,7 @@ import { getCacheStorage } from '../cache';
 import { parseNpmPackageName, sanitizePath } from '../../utils';
 import { isPrivateScope } from '../private-pkg';
 import { makeRequest } from './utils';
+import { getSecurityScanner } from '../security';
 import type { PackageVersion } from '../../types';
 
 const npmRouter = Router();
@@ -363,6 +364,49 @@ async function handlePublishNpmPackage(packageName: string, req: Request, res: R
   const filename = Object.keys(body._attachments)[0];
   const tarballBuffer = Buffer.from(attachment.data, 'base64');
   const sha1 = attachment.digest?.replace('sha1-', '') || versionData.dist?.shasum || '';
+
+  if (config.security.enabled) {
+    const scanner = getSecurityScanner();
+    const scanResult = await scanner.scanPackage(
+      packageName,
+      'npm',
+      version,
+      tarballBuffer,
+      {
+        name: packageName,
+        version,
+        description: body.description,
+        author: body.author,
+        license: body.license,
+        dependencies: versionData.dependencies,
+        devDependencies: versionData.devDependencies,
+        peerDependencies: versionData.peerDependencies,
+      }
+    );
+
+    if (scanResult.status === 'blocked') {
+      res.status(403).json({
+        error: 'Package upload blocked by security scan',
+        scanResult,
+        summary: {
+          totalFindings: scanResult.findings.length,
+          critical: scanResult.findings.filter(f => f.severity === 'critical').length,
+          high: scanResult.findings.filter(f => f.severity === 'high').length,
+          medium: scanResult.findings.filter(f => f.severity === 'medium').length,
+          low: scanResult.findings.filter(f => f.severity === 'low').length,
+        },
+        findings: scanResult.findings.map(f => ({
+          type: f.type,
+          severity: f.severity,
+          message: f.message,
+          file: f.file,
+          line: f.line,
+          fix: f.fix,
+        })),
+      });
+      return;
+    }
+  }
 
   const filePath = cache.getNpmPrivatePath(scope, rawName, version, filename);
   cache.writeFile(filePath, tarballBuffer);

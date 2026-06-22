@@ -4,6 +4,7 @@ import {
   Package,
   Settings as SettingsIcon,
   Database,
+  Shield,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -13,7 +14,8 @@ import { formatSize } from '../utils';
 const navItems = [
   { path: '/dashboard', label: '统计面板', icon: LayoutDashboard },
   { path: '/packages', label: '包列表', icon: Package },
-  { path: '/settings', label: '缓存策略', icon: SettingsIcon },
+  { path: '/security', label: '安全扫描', icon: Shield },
+  { path: '/settings', label: '系统设置', icon: SettingsIcon },
 ];
 
 export default function Layout() {

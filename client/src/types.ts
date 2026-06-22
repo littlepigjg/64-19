@@ -67,3 +67,61 @@ export interface HealthInfo {
     privateScopes: string[];
   };
 }
+
+export type SecurityScanStatus = 'passed' | 'warning' | 'blocked';
+
+export type SecurityFindingType = 'malware' | 'license' | 'dependency' | 'scan-error';
+
+export type SecurityFindingSeverity = 'critical' | 'high' | 'medium' | 'low';
+
+export interface SecurityFinding {
+  type: SecurityFindingType;
+  severity: SecurityFindingSeverity;
+  message: string;
+  file: string;
+  line: number;
+  fix: string;
+}
+
+export interface SecurityScanResult {
+  packageName: string;
+  registry: RegistryType;
+  version: string;
+  status: SecurityScanStatus;
+  findings: SecurityFinding[];
+  scannedAt: number;
+  durationMs: number;
+}
+
+export interface SecurityScanRecord {
+  id: string;
+  packageName: string;
+  registry: RegistryType;
+  version: string;
+  status: SecurityScanStatus;
+  findingsCount: number;
+  criticalCount: number;
+  highCount: number;
+  mediumCount: number;
+  lowCount: number;
+  durationMs: number;
+  scannedAt: number;
+}
+
+export interface SecurityPolicy {
+  enabled: boolean;
+  blockOnSeverity: SecurityFindingSeverity[];
+  blockCopyleft: boolean;
+  scanTimeoutMs: number;
+  approvedLicenses: string[];
+}
+
+export interface SecurityStats {
+  totalScans: number;
+  blockedCount: number;
+  warningCount: number;
+  passedCount: number;
+  avgDurationMs: number;
+  findingsByType: Record<string, number>;
+  findingsBySeverity: Record<string, number>;
+}

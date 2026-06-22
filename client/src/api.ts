@@ -7,6 +7,10 @@ import type {
   HealthInfo,
   RegistryType,
   PackageSource,
+  SecurityPolicy,
+  SecurityScanResult,
+  SecurityScanRecord,
+  SecurityStats,
 } from './types';
 
 const API_BASE = '/api';
@@ -89,4 +93,37 @@ export const api = {
     request<{ success: boolean; timestamp: number }>('/cache/snapshot', {
       method: 'POST',
     }),
+
+  getSecurityPolicy: () =>
+    request<SecurityPolicy>('/security/policy'),
+
+  updateSecurityPolicy: (policy: Partial<SecurityPolicy>) =>
+    request<{ success: boolean; policy: SecurityPolicy }>('/security/policy', {
+      method: 'PUT',
+      body: JSON.stringify(policy),
+    }),
+
+  getSecurityScans: (params: {
+    packageName?: string;
+    registry?: RegistryType;
+    status?: string;
+    limit?: number;
+    offset?: number;
+  } = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined) qs.set(k, String(v));
+    });
+    return request<{ records: SecurityScanRecord[]; total: number }>(
+      `/security/scans?${qs.toString()}`
+    );
+  },
+
+  getSecurityScanDetail: (registry: RegistryType, name: string, version: string) =>
+    request<SecurityScanResult>(
+      `/security/scans/${registry}/${encodeURIComponent(name)}/${version}`
+    ),
+
+  getSecurityStats: () =>
+    request<SecurityStats>('/security/stats'),
 };

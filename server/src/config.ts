@@ -21,6 +21,13 @@ export const config = {
     requireAuth: process.env.REQUIRE_AUTH === 'true',
     adminToken: process.env.ADMIN_TOKEN || 'admin-token-change-me',
   },
+  security: {
+    enabled: process.env.SECURITY_SCAN_ENABLED !== 'false',
+    blockOnSeverity: (process.env.SECURITY_BLOCK_SEVERITY || 'critical,high').split(',') as Array<'critical' | 'high' | 'medium' | 'low'>,
+    blockCopyleft: process.env.SECURITY_BLOCK_COPYLEFT !== 'false',
+    scanTimeoutMs: parseInt(process.env.SECURITY_SCAN_TIMEOUT_MS || '30000', 10),
+    approvedLicenses: (process.env.SECURITY_APPROVED_LICENSES || 'MIT,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,0BSD').split(','),
+  },
 };
 
 export type AppConfig = typeof config;

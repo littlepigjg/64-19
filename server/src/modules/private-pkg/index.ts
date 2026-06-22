@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { config } from '../../config';
 import { getMetadataIndex } from '../metadata';
 import { getCacheStorage } from '../cache';
+import { getSecurityScanner } from '../security';
 import { parseNpmPackageName } from '../../utils';
 import type { RegistryType, PackageSource, PackageVersion } from '../../types';
 import semver from 'semver';
@@ -168,6 +169,78 @@ router.post('/cache/snapshot', (_req: Request, res: Response) => {
   const metadata = getMetadataIndex();
   metadata.recordStorageSnapshot();
   res.json({ success: true, timestamp: Date.now() });
+});
+
+router.get('/security/policy', (_req: Request, res: Response) => {
+  res.json({
+    enabled: config.security.enabled,
+    blockOnSeverity: config.security.blockOnSeverity,
+    blockCopyleft: config.security.blockCopyleft,
+    scanTimeoutMs: config.security.scanTimeoutMs,
+    approvedLicenses: config.security.approvedLicenses,
+  });
+});
+
+router.put('/security/policy', (req: Request, res: Response) => {
+  const body = req.body || {};
+
+  if (typeof body.enabled === 'boolean') {
+    config.security.enabled = body.enabled;
+  }
+  if (Array.isArray(body.blockOnSeverity)) {
+    config.security.blockOnSeverity = body.blockOnSeverity;
+  }
+  if (typeof body.blockCopyleft === 'boolean') {
+    config.security.blockCopyleft = body.blockCopyleft;
+  }
+  if (typeof body.scanTimeoutMs === 'number' && body.scanTimeoutMs >= 5000) {
+    config.security.scanTimeoutMs = body.scanTimeoutMs;
+  }
+  if (Array.isArray(body.approvedLicenses)) {
+    config.security.approvedLicenses = body.approvedLicenses;
+  }
+
+  res.json({
+    success: true,
+    policy: {
+      enabled: config.security.enabled,
+      blockOnSeverity: config.security.blockOnSeverity,
+      blockCopyleft: config.security.blockCopyleft,
+      scanTimeoutMs: config.security.scanTimeoutMs,
+      approvedLicenses: config.security.approvedLicenses,
+    },
+  });
+});
+
+router.get('/security/scans', (req: Request, res: Response) => {
+  const scanner = getSecurityScanner();
+  const packageName = typeof req.query.packageName === 'string' ? req.query.packageName : undefined;
+  const registry = typeof req.query.registry === 'string' ? req.query.registry as RegistryType : undefined;
+  const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+  const limit = parseInt(typeof req.query.limit === 'string' ? req.query.limit : '50', 10);
+  const offset = parseInt(typeof req.query.offset === 'string' ? req.query.offset : '0', 10);
+
+  const result = scanner.getScanHistory({ packageName, registry, status, limit, offset });
+  res.json(result);
+});
+
+router.get('/security/scans/:registry/:name/:version', (req: Request, res: Response) => {
+  const scanner = getSecurityScanner();
+  const registry = req.params.registry as string as RegistryType;
+  const name = decodeURIComponent(req.params.name as string);
+  const version = req.params.version as string;
+
+  const result = scanner.getLatestScan(name, registry, version);
+  if (!result) {
+    res.status(404).json({ error: 'No scan result found for this package version' });
+    return;
+  }
+  res.json(result);
+});
+
+router.get('/security/stats', (_req: Request, res: Response) => {
+  const scanner = getSecurityScanner();
+  res.json(scanner.getSecurityStats());
 });
 
 export { router as privatePkgRouter };

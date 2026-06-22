@@ -9,26 +9,36 @@ import {
   Play,
   CheckCircle2,
   Database,
+  Shield,
+  ShieldCheck,
+  ShieldX,
+  Timer,
+  Scale,
+  List,
 } from 'lucide-react';
 import { api } from '../api';
-import type { CachePolicy, HealthInfo } from '../types';
+import type { CachePolicy, HealthInfo, SecurityPolicy, SecurityFindingSeverity } from '../types';
 import { formatSize } from '../utils';
 
 export default function Settings() {
   const [policy, setPolicy] = useState<CachePolicy | null>(null);
   const [health, setHealth] = useState<HealthInfo | null>(null);
+  const [securityPolicy, setSecurityPolicy] = useState<SecurityPolicy | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingSecurity, setSavingSecurity] = useState(false);
   const [cleaning, setCleaning] = useState(false);
   const [cleanResult, setCleanResult] = useState<{ deletedFiles: number; freedBytes: number } | null>(null);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [saveSecurityMsg, setSaveSecurityMsg] = useState<string | null>(null);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [p, h] = await Promise.all([api.getCachePolicy(), api.health()]);
+      const [p, h, sp] = await Promise.all([api.getCachePolicy(), api.health(), api.getSecurityPolicy()]);
       setPolicy(p);
       setHealth(h);
+      setSecurityPolicy(sp);
     } finally {
       setLoading(false);
     }
@@ -48,6 +58,19 @@ export default function Settings() {
       setTimeout(() => setSaveMsg(null), 3000);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveSecurity = async () => {
+    if (!securityPolicy) return;
+    setSavingSecurity(true);
+    setSaveSecurityMsg(null);
+    try {
+      await api.updateSecurityPolicy(securityPolicy);
+      setSaveSecurityMsg('success');
+      setTimeout(() => setSaveSecurityMsg(null), 3000);
+    } finally {
+      setSavingSecurity(false);
     }
   };
 
@@ -74,8 +97,164 @@ export default function Settings() {
   return (
     <div className="p-8 max-w-4xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">缓存策略设置</h1>
-        <p className="text-sm text-slate-500 mt-1">配置本地缓存的存储上限、过期策略和清理规则</p>
+        <h1 className="text-2xl font-bold text-slate-800">系统设置</h1>
+        <p className="text-sm text-slate-500 mt-1">配置缓存策略、安全扫描策略和服务参数</p>
+      </div>
+
+      <div className="card p-6">
+        <h2 className="text-lg font-semibold text-slate-800 mb-5 flex items-center gap-2">
+          <Shield size={20} className="text-indigo-600" /> 安全扫描策略
+        </h2>
+
+        {securityPolicy && (
+          <div className="space-y-6">
+            <div>
+              <label className="flex items-center gap-2 text-sm font-medium text-slate-700 mb-2">
+                <ShieldCheck size={16} className="text-slate-400" /> 启用安全扫描
+              </label>
+              <label className="inline-flex items-center gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="w-5 h-5 rounded border-slate-300 text-indigo-600"
+                  checked={securityPolicy.enabled}
+                  onChange={(e) => setSecurityPolicy({ ...securityPolicy, enabled: e.target.checked })}
+                />
+                <span className="text-sm text-slate-600">
+                  上传私有包时自动执行安全扫描
+                </span>
+              </label>
+              <p className="text-xs text-slate-500 mt-1.5">
+                启用后，所有通过 npm publish 上传的私有包将自动进行恶意代码、许可证和依赖漏洞扫描
+              </p>
+            </div>
+
+            <div>
+              <label className="flex items-center gap-2 text-sm font-medium text-slate-700 mb-2">
+                <ShieldX size={16} className="text-slate-400" /> 阻止上传的严重等级
+              </label>
+              <div className="flex flex-wrap gap-3">
+                {(['critical', 'high', 'medium', 'low'] as SecurityFindingSeverity[]).map((sev) => (
+                  <label key={sev} className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4 rounded border-slate-300 text-indigo-600"
+                      checked={securityPolicy.blockOnSeverity.includes(sev)}
+                      onChange={(e) => {
+                        const current = securityPolicy.blockOnSeverity;
+                        const next = e.target.checked
+                          ? [...current, sev]
+                          : current.filter(s => s !== sev);
+                        setSecurityPolicy({ ...securityPolicy, blockOnSeverity: next });
+                      }}
+                    />
+                    <span className={`text-sm ${sev === 'critical' ? 'text-red-700' : sev === 'high' ? 'text-orange-700' : sev === 'medium' ? 'text-amber-700' : 'text-slate-700'}`}>
+                      {sev === 'critical' ? '严重' : sev === 'high' ? '高危' : sev === 'medium' ? '中危' : '低危'}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-slate-500 mt-1.5">
+                当扫描发现指定等级或更高等级的问题时，将阻止包上传
+              </p>
+            </div>
+
+            <div>
+              <label className="flex items-center gap-2 text-sm font-medium text-slate-700 mb-2">
+                <Scale size={16} className="text-slate-400" /> 阻止 Copyleft 许可证
+              </label>
+              <label className="inline-flex items-center gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="w-5 h-5 rounded border-slate-300 text-indigo-600"
+                  checked={securityPolicy.blockCopyleft}
+                  onChange={(e) => setSecurityPolicy({ ...securityPolicy, blockCopyleft: e.target.checked })}
+                />
+                <span className="text-sm text-slate-600">
+                  阻止使用 GPL/AGPL 等 Copyleft 许可证的包
+                </span>
+              </label>
+              <p className="text-xs text-slate-500 mt-1.5">
+                Copyleft 许可证要求衍生作品同样开源，可能不符合公司政策
+              </p>
+            </div>
+
+            <div>
+              <label className="flex items-center gap-2 text-sm font-medium text-slate-700 mb-2">
+                <Timer size={16} className="text-slate-400" /> 扫描超时时间 (毫秒)
+              </label>
+              <input
+                type="number"
+                className="input max-w-xs"
+                min={5000}
+                step={5000}
+                value={securityPolicy.scanTimeoutMs}
+                onChange={(e) =>
+                  setSecurityPolicy({ ...securityPolicy, scanTimeoutMs: Math.max(5000, parseInt(e.target.value, 10) || 30000) })
+                }
+              />
+              <p className="text-xs text-slate-500 mt-1.5">
+                扫描超过此时间将中断并返回超时警告，最短 5000ms，建议 30000ms
+              </p>
+            </div>
+
+            <div>
+              <label className="flex items-center gap-2 text-sm font-medium text-slate-700 mb-2">
+                <List size={16} className="text-slate-400" /> 批准的许可证列表
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {securityPolicy.approvedLicenses.map((lic, idx) => (
+                  <span key={idx} className="badge bg-emerald-50 text-emerald-700 inline-flex items-center gap-1">
+                    {lic}
+                    <button
+                      className="hover:text-red-600 ml-1"
+                      onClick={() => {
+                        const next = securityPolicy.approvedLicenses.filter((_, i) => i !== idx);
+                        setSecurityPolicy({ ...securityPolicy, approvedLicenses: next });
+                      }}
+                    >
+                      &times;
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <div className="flex gap-2 mt-2">
+                <input
+                  type="text"
+                  className="input max-w-xs"
+                  placeholder="添加许可证，如 MIT"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      const val = (e.target as HTMLInputElement).value.trim();
+                      if (val && !securityPolicy.approvedLicenses.includes(val)) {
+                        setSecurityPolicy({
+                          ...securityPolicy,
+                          approvedLicenses: [...securityPolicy.approvedLicenses, val],
+                        });
+                        (e.target as HTMLInputElement).value = '';
+                      }
+                    }
+                  }}
+                />
+                <span className="text-xs text-slate-500 self-center">按 Enter 添加</span>
+              </div>
+              <p className="text-xs text-slate-500 mt-1.5">
+                不在批准列表中的许可证将标记为需要审查
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 pt-2">
+              <button className="btn btn-primary" onClick={handleSaveSecurity} disabled={savingSecurity}>
+                {savingSecurity && <Loader2 size={16} className="animate-spin" />}
+                {savingSecurity ? '保存中...' : '保存安全策略'}
+              </button>
+              {saveSecurityMsg === 'success' && (
+                <span className="text-sm text-emerald-600 inline-flex items-center gap-1">
+                  <CheckCircle2 size={16} /> 已保存
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="card p-6">
